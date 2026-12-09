@@ -287,6 +287,32 @@ test("zaehlkarte: Index, Lizenzen, Kalender, Tage", () => {
   assert.throws(() => leseIndex({}), /keine dauer\/index.json/);
 });
 
+test("zaehlkarte: Vertrag 6 – das Land je Stelle wählt den Kalender, auch bei einer Quelle des Bundes", () => {
+  // wie die BASt: Stellen in mehreren Ländern, die Quelle selbst ohne Land
+  const d = leseIndex({
+    ...INDEX,
+    version: 6,
+    kalender: { ...INDEX.kalender, HH: "fffffww" + "sssss" + "ww" },
+    quellen: [...INDEX.quellen, { code: "bast_kfz", name: "BASt", land: null, lizenzen: [{ code: "bast_kfz", lizenz: "CC BY 4.0" }] }],
+    stellen: {
+      felder: ["id", "quelle", "name", "abschnitt", "richtung", "lon", "lat", "von", "bis", "g", "land", "ags", "chunk"],
+      werte: [
+        ["bast_kfz:2014-1", "bast_kfz", "A 100 Britz", null, "Fahrtrichtung 1", 13.45, 52.45, "2023-01-01", "2025-12-31", 5, "BE", "11000000", 0],
+        ["bast_kfz:2218-1", "bast_kfz", "AD HH-Südost (O)", null, "Fahrtrichtung 1", 10.1, 53.5, "2023-01-01", "2025-12-31", 5, "HH", "02000000", 0],
+        ["berlin_viz:TE001", "berlin_viz", "A115", null, "Richtung AK Zehlendorf (Südwest)", 13.19, 52.43, "2015-01-01", "2025-06-21", 3, null, "11000000", 0],
+      ],
+    },
+  });
+  assert.deepEqual(d.stellen.map((s) => s.land), ["BE", "HH", "BE"]); // ohne Land der Stelle das der Quelle
+  const montag = tagNr("2024-07-01");
+  assert.equal(tagArt(d, d.stellen[0].land, montag), "s");
+  assert.equal(tagArt(d, d.stellen[1].land, montag), "f");
+  // „Fahrtrichtung 1“ nennt keine Himmelsrichtung: gerichtet, aber zum Prüfen
+  assert.deepEqual(d.stellen[0].r, { art: "gerichtet", grad: null, ziel: "Fahrtrichtung 1" });
+  // ältere Fassungen (Vertrag 5) tragen das Land nur an der Quelle
+  assert.equal(leseIndex(INDEX).stellen[0].land, "BE");
+});
+
 test("zaehlkarte: die Richtung kommt nur aus dem Feld richtung, nie aus Name oder Kennung", () => {
   const stelle = (id, quelle, name, richtung = null) => [id, quelle, name, null, richtung, 13.4, 52.5, "2020-01-01", "2025-12-31", 8, "11000000", 0];
   const d = leseIndex({

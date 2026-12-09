@@ -33,7 +33,7 @@ test("Konfiguration speichern und auf einer frischen Seite wieder laden", async 
   const k = JSON.parse(vorher.konfig.text);
   expect(k.format).toBe("matsim-counts-snapper/konfiguration");
   expect(k.netz).toMatchObject({ name: "netz.xml", url: `${baseURL}/tests/web/fixtures/netz.xml`, art: "matsim", crs: "EPSG:25833", crs_aus_datei: true, links: 34 });
-  expect(k.daten.dauer).toEqual({ erzeugt: "2026-11-20", version: 5 });
+  expect(k.daten.dauer).toEqual({ erzeugt: "2026-11-20", version: 6 });
   expect(k.einstellungen.suche.radius_m).toBe(45);
   expect(k.einstellungen.mitteln.statistik).toBe("median");
   expect(k.einstellungen.gebiet).toBeNull();

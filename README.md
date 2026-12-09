@@ -144,7 +144,7 @@ gilt weiter über die Link-ID.
 ## Daten der Zählkarte
 
 Die Seite liest `dauer/index.json` und, für die Stundenwerte, `dauer/{n}.json` aus
-`https://vizsim-lab.github.io/zaehlkarte/data/` (Version 5 dieser Dateien). Die Stundenwerte
+`https://vizsim-lab.github.io/zaehlkarte/data/` (Version 6 dieser Dateien). Die Stundenwerte
 reichen dort je Quelle über ihre jüngsten 12 Monate, also je Quelle über einen anderen Zeitraum:
 bei den Berliner Detektoren etwa Juli 2024 bis Juni 2025, bei den Berliner Rad-Zählstellen das
 Jahr 2025 (die Quelle ergänzt einmal im Jahr). Ohne Angabe von „von“ und „bis“ nimmt die Seite für
@@ -158,14 +158,21 @@ zusammen zählen oder keine nennen (die meisten Rad-Zählstellen, in Berlin etwa
 passen auf keinen. Die Seite zeigt sie trotzdem: violett auf der Karte, in der Liste unter „Beide
 Richtungen“, mit ihrem Tagesgang (der Summe beider Richtungen). Sie sucht für sie aber keinen Link,
 und sie gehen weder in die counts.xml noch in die Zuordnung. Gerichtet sind etwa die Berliner
-Detektoren, die Dauerzählstellen in Baden-Württemberg und Bayern und ein Teil der Hamburger
-Stellen.
+Detektoren, die Dauerzählstellen in Baden-Württemberg und Bayern, ein Teil der Hamburger
+Stellen und die Dauerzählstellen der BASt an Autobahnen und Bundesstraßen (seit Dezember 2026,
+Stundenwerte 2025, je Fahrtrichtung eine Stelle).
+
+Den Ferienkalender (Schultage, Ferien, Feiertage) wählt das Land der Stelle. Seit Version 6 steht
+es je Stelle in `dauer/index.json`: Die BASt zählt in allen Ländern und hat als Quelle kein
+eigenes Land. Ältere Fassungen tragen das Land nur an der Quelle; dann gilt es.
 
 Die Richtung kommt nur aus dem Feld `richtung`, für alle Quellen gleich; aus Namen oder Kennungen
 liest die Seite keine. Die Berliner Rad-Zählstellen (Richtungszählstellen, je Fahrtrichtung eine)
 tragen sie dort seit [zaehlkarte#44](https://github.com/vizsim-lab/zaehlkarte/pull/44): Mit den
 Daten vom 23.11.2026 sind 23 der 33 Stellen gerichtet, die übrigen 10 nennen keine Richtung und
-werden nur angezeigt.
+werden nur angezeigt. Die Zählkarte nennt die Richtungen der BASt bisher nur „Fahrtrichtung 1“ und
+„Fahrtrichtung 2“, ohne Himmelsrichtung oder Ziel. Beide Stellen einer Zählstelle landen darum auf
+den Links der beiden Richtungen, aber welche welche ist, bleibt offen: Sie stehen unter „zu prüfen“.
 
 Die Zählkarte rechnet nichts um und füllt nichts auf; das gilt hier auch: Nicht gezählte Stunden
 bleiben leer, Tage mit doppelter Stunde 2–3 Uhr (Zeitumstellung) bleiben draußen, und es gibt
@@ -326,7 +333,7 @@ einlesen (Schritt 5, „Konfiguration laden“, oder in das Feld von Schritt 1 z
   "netz": { "name": "berlin-network.xml.gz", "url": "https://…", "art": "matsim", "crs": "EPSG:31468",
             "crs_aus_datei": false, "links": 27664, "gebiet": [11.27297, 50.32298, 14.97004, 54.30024] },
   "daten": { "adresse": "https://vizsim-lab.github.io/zaehlkarte/data/",
-             "dauer": { "erzeugt": "2026-11-23", "version": 5 }, "kurzzeit": { "erzeugt": "2026-11-18" } },
+             "dauer": { "erzeugt": "2026-12-08", "version": 6 }, "kurzzeit": { "erzeugt": "2026-11-18" } },
   "einstellungen": { "crs": "…", "osm_filter": "…", "suche": { "radius_m": 50, "max_winkel_grad": 60 },
                      "gruppen": { "kfz": { "an": true, "network_mode": "car", "link_erlaubt": "car" } },
                      "kurzzeit": { "an": true, "von_jahr": 2019 }, "mitteln": { "statistik": "mittel" },
