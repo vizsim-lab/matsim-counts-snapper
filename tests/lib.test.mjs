@@ -7,7 +7,7 @@ import { crsVorschlag } from "../lib/crsvorschlag.js";
 import { leseNetz, leseLinkGeometrien } from "../lib/netz.js";
 import { LinkIndex, kandidaten, verteile, naechsterPunkt, namePasst, erlaubt } from "../lib/zuordnung.js";
 import { leseIndex, tagArt, tagNr, isoTag, wochentag, leseStunden } from "../lib/zaehlkarte.js";
-import { mittle, tagGilt, aggregatText, auswahlText, zeitraum, VORGABE } from "../lib/mitteln.js";
+import { mittle, tagGilt, aggregatText, auswahlText, zeitraum, gemeinsamerZeitraum, VORGABE } from "../lib/mitteln.js";
 import { countsXml, zuordnungCsv, leseZuordnungCsv, zahl } from "../lib/counts.js";
 import { setzeSprache } from "../lib/sprache.js";
 
@@ -338,6 +338,19 @@ test("zaehlkarte: die Richtung kommt nur aus dem Feld richtung, nie aus Name ode
   assert.equal(d.stellen[2].richtungText, null);
 });
 
+test("mitteln: gemeinsamer Zeitraum der Quellen, erst ab 90 Tagen", () => {
+  const r = (a, b) => [tagNr(a), tagNr(b)];
+  // Berliner Detektoren Juli 2024 bis Juni 2025, Rad-Zählstellen und BASt 2025: das erste Halbjahr
+  assert.deepEqual(gemeinsamerZeitraum([r("2024-07-01", "2025-06-30"), r("2025-01-01", "2025-12-31"), r("2025-01-01", "2025-12-31")]), { von: tagNr("2025-01-01"), bis: tagNr("2025-06-30") });
+  // Hamburg ab Dezember 2025 und BASt 2025: nur vier Wochen um Weihnachten, zu kurz
+  assert.equal(gemeinsamerZeitraum([r("2025-12-03", "2026-12-01"), r("2025-01-01", "2025-12-31")]), null);
+  assert.equal(gemeinsamerZeitraum([r("2024-01-01", "2024-12-31"), r("2025-01-01", "2025-12-31")]), null);
+  assert.equal(gemeinsamerZeitraum([]), null);
+  // eine Quelle allein: ihr Zeitraum; mit eigener Mindestlänge auch kürzer
+  assert.deepEqual(gemeinsamerZeitraum([r("2025-06-02", "2025-06-22")], 21), { von: tagNr("2025-06-02"), bis: tagNr("2025-06-22") });
+  assert.equal(gemeinsamerZeitraum([r("2025-06-02", "2025-06-22")]), null);
+});
+
 test("mitteln: Tage wählen, Mittel, Median, Mindestzahl, Zeitumstellung", () => {
   const d = leseIndex(INDEX);
   const stelle = d.stellen[0];
@@ -350,6 +363,7 @@ test("mitteln: Tage wählen, Mittel, Median, Mindestzahl, Zeitumstellung", () =>
   // Di und Mi sind Schultage, Mi hat aber die doppelte Stunde: bleibt Di 07-02 (Wert 200 + h)
   let r = mittle(d, stelle, stunden, "kfz", opts);
   assert.equal(r.tageGenutzt, 1);
+  assert.deepEqual([r.erster, r.letzter], [tagNr("2024-07-02"), tagNr("2024-07-02")]);
   assert.equal(r.werte[0], 200);
   assert.equal(r.werte[5], null);
   assert.equal(r.vollstaendig, false);
@@ -361,7 +375,11 @@ test("mitteln: Tage wählen, Mittel, Median, Mindestzahl, Zeitumstellung", () =>
   // doppelte Stunde, Do 07-04 keine Werte, Fr 07-12 ist Feiertag
   r = mittle(d, stelle, stunden, "kfz", { ...opts, tagesarten: ["s", "f"], statistik: "median", wochentage: [1, 2, 3, 4, 5] });
   assert.equal(r.tageGenutzt, 7);
+  assert.deepEqual([r.erster, r.letzter], [tagNr("2024-07-01"), tagNr("2024-07-11")]);
   assert.equal(r.werte[0], 800);
+  // ohne passenden Tag kein Zeitraum
+  const leer = mittle(d, stelle, stunden, "kfz", { ...opts, wochentage: [] });
+  assert.deepEqual([leer.tageGenutzt, leer.erster, leer.letzter], [0, null, null]);
   assert.equal(mittle(d, stelle, stunden, "kfz", { ...opts, minTage: 2 }).werte[0], null);
   // Samstag ohne Blick auf den Kalender
   assert.equal(tagGilt(d, "BE", tagNr("2024-07-06"), { ...opts, wochentage: [6] }), true);

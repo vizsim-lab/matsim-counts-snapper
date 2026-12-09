@@ -50,8 +50,9 @@ Netz; über den Anker gehen sie auf ein anderes Netz über.
 Je Stunde über die gewählten Tage: Wochentage, Zeitraum und für Montag bis Freitag Schultage,
 Ferien- oder Feiertage nach dem Kalender des Landes, als Mittel oder Median mit einer Mindestzahl
 an Tagen. Vorgabe wie MATSims `CreateCountsFromBAStData`: Dienstag bis Donnerstag, Mittel, nur
-Schultage, mindestens 5 Tage. Nicht gezählte Stunden bleiben leer; nichts wird aufgefüllt oder
-hochgerechnet.
+Schultage, mindestens 5 Tage, dazu der Zeitraum, in dem alle Quellen im Netz Stundenwerte haben.
+Der Tagesgang jeder Stelle sagt, wie viele Tage er mittelt und von wann bis wann. Nicht gezählte
+Stunden bleiben leer; nichts wird aufgefüllt oder hochgerechnet.
 → [docs/MITTELN.md](docs/MITTELN.md)
 
 ### 5. Ausgeben

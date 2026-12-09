@@ -8,7 +8,7 @@
 import { STANDARD_DATEN, VERTRAG, GRUPPEN, leseIndex, leseStunden, detailPfad, tagNr, isoTag, wochentag } from "./lib/zaehlkarte.js";
 import { kurz } from "./lib/richtung.js";
 import { verteile } from "./lib/zuordnung.js";
-import { VORGABE as MITTEL_VORGABE, WOCHENTAGE, mittle, aggregatText, auswahlText } from "./lib/mitteln.js";
+import { VORGABE as MITTEL_VORGABE, WOCHENTAGE, mittle, aggregatText, auswahlText, zeitraum as stundenZeitraum, gemeinsamerZeitraum, GEMEINSAM_MIN_TAGE } from "./lib/mitteln.js";
 import { countsXml, zuordnungCsv, leseZuordnungCsv } from "./lib/counts.js";
 import { OSM_FILTER } from "./lib/osm.js";
 import { baueKonfiguration, leseKonfiguration, entscheidung as konfigEntscheidung } from "./lib/konfig.js";
@@ -27,6 +27,8 @@ const nr = zahl;
 /** Zahlen in Ausgaben (counts.xml, Zuordnung): immer wie bisher deutsch, gleich in jeder Sprache. */
 const nrAusgabe = (n, digits = 0) => Number(n).toLocaleString("de-DE", { maximumFractionDigits: digits, minimumFractionDigits: digits });
 /** 2026-11-23 -> 23.11.2026 auf Deutsch, auf Englisch bleibt es so; anderes bleibt, wie es ist. */
+/** Zwei Tagesnummern als Zeitraum in der Sprache der Seite. */
+const spanne = (von, bis) => (von === bis ? datumAnzeige(isoTag(von)) : tx(`${datumAnzeige(isoTag(von))}–${datumAnzeige(isoTag(bis))}`, `${isoTag(von)} to ${isoTag(bis)}`));
 const datumAnzeige = (iso) => (typeof iso === "string" && /^\d{4}-\d{2}-\d{2}/.test(iso) ? (sprache() === "de" ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : iso.slice(0, 10)) : iso ?? "?");
 const mb = (bytes) => `${nr(bytes / 1048576, bytes < 10485760 ? 1 : 0)} MB`;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -87,6 +89,8 @@ const state = {
     fuss: { an: false, mode: "walk", link: "walk" },
   },
   mittel: { ...MITTEL_VORGABE },
+  // „von“ und „bis“ von Hand oder aus einer Konfiguration; sonst gilt der gemeinsame Zeitraum der Quellen
+  zeitraumVonHand: false,
   ergebnisMittel: new Map(), // id -> { gruppe: mittle(...) }
   suchToken: 0,
   ladeNr: 0, // das jüngste Netz gewinnt, wenn zwei gleichzeitig gelesen werden
@@ -2330,6 +2334,28 @@ function kompassSvg(grad) {
   return `<span class="kompass" title="${nr(grad)}°"><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0 -8 L5 6 L0 3 L-5 6 Z" fill="currentColor" transform="rotate(${grad})"/></svg></span>`;
 }
 
+/** Der Zeitraum der Stundenwerte einer Dauerzählstelle: geladen genau, sonst aus Quelle und Stelle; undefined: unbekannt. */
+function stundenRaumVon(s) {
+  const st = state.stunden.get(s.id);
+  if (st) {
+    const z = stundenZeitraum(st);
+    return z ? { von: z[0], bis: z[1] } : null;
+  }
+  const q = state.daten?.quellen.get(s.quelle);
+  if (!q?.stundenVon) return undefined;
+  const von = Math.max(tagNr(q.stundenVon), s.von ? tagNr(s.von) : -Infinity);
+  const bis = Math.min(q.bis ? tagNr(q.bis) : Infinity, s.bis ? tagNr(s.bis) : Infinity);
+  return von <= bis ? { von, bis } : null;
+}
+function stundenRaumText(s) {
+  const r = stundenRaumVon(s);
+  if (r === undefined) return "";
+  const text = r
+    ? tx(`Stundenwerte ${spanne(r.von, r.bis)}`, `Hourly values ${spanne(r.von, r.bis)}`)
+    : tx(`Keine Stundenwerte in den Daten der Zählkarte${s.bis ? ` (die Reihe endet am ${datumAnzeige(s.bis)}; Stunden gibt es nur für die jüngsten 12 Monate der Quelle)` : ""}`, `No hourly values in the Zählkarte data${s.bis ? ` (the series ends on ${datumAnzeige(s.bis)}; hours exist only for the latest 12 months of the source)` : ""}`);
+  return `<div class="meta zeitraum"><span>${text}</span></div>`;
+}
+
 function profilSvg(s) {
   const r = state.ergebnisMittel.get(s.id);
   if (!r) return "";
@@ -2352,7 +2378,9 @@ function profilSvg(s) {
   const ticks = [0, 6, 12, 18, 23].map((h) => `<text x="${(h * breit + breit / 2).toFixed(1)}" y="${H - 2}" text-anchor="middle">${h}</text>`).join("");
   // eine Stelle ohne Richtung geht in keine Ausgabe: dort kein networkMode in der Legende
   const modus = (g) => (familieVon(s) === "quer" ? "" : ` → ${esc(state.gruppen[g].mode)}`);
-  const leg = gruppen.map((g) => `<span><i style="--c:${GRUPPE_FARBE[g]}"></i>${esc(gruppenName(g))}${modus(g)}: ${tx(`${nr(r[g].tageGenutzt)} Tage${r[g].vollstaendig ? "" : ", nicht alle Stunden"}`, `${nr(r[g].tageGenutzt)} days${r[g].vollstaendig ? "" : ", not all hours"}`)}</span>`).join("");
+  // je Gruppe die Zahl der Tage und von wann bis wann sie reichen
+  const raum = (x) => (x.erster != null ? `, ${spanne(x.erster, x.letzter)}` : "");
+  const leg = gruppen.map((g) => `<span><i style="--c:${GRUPPE_FARBE[g]}"></i>${esc(gruppenName(g))}${modus(g)}: ${tx(`${nr(r[g].tageGenutzt)} Tage${raum(r[g])}${r[g].vollstaendig ? "" : ", nicht alle Stunden"}`, `${nr(r[g].tageGenutzt)} days${raum(r[g])}${r[g].vollstaendig ? "" : ", not all hours"}`)}</span>`).join("");
   return `<svg class="profil" viewBox="0 0 ${W} ${H}" role="img" aria-label="${tx("Tagesgang der Stelle", "Daily profile of the site")}"><text x="0" y="9">${nr(max)} ${tx("Fz/h", "veh/h")}</text>${bars}${ticks}</svg><div class="legende-profil">${leg}</div>`;
 }
 
@@ -2457,6 +2485,7 @@ function renderKarte() {
     <div class="meta">${kompassSvg(s.r.grad)}<span>${esc(richtungsText(s))}</span></div>
     ${nachbarn.length ? `<div class="meta ort"><span>${tx("Am selben Ort:", "At the same place:")}</span>${nachbarn.map((t) => `<button type="button" class="ortwahl" data-act="waehle" data-ziel="${esc(t.id)}" title="${esc(tx(`${t.id} wählen`, `Select ${t.id}`))}"><span class="dot" style="--c: var(${LAGE_FARBE[lageVon(t)]})"></span>${kompassSvg(t.r.grad)}${esc(richtungsText(t) || t.id)}</button>`).join("")}</div>` : ""}
     <div class="meta"><span>${esc(s.id)}</span>·<span>${esc(q.name)}</span>·<span>${lizenz}</span>·<span>${s.gruppen.map((g) => esc(gruppenName(g))).join(", ")}</span></div>
+    ${stundenRaumText(s)}
     ${state.stunden.get(s.id)?.fahrstreifen?.length ? `<div class="meta"><span>${tx("Fahrstreifen", "Lanes")}: ${esc(state.stunden.get(s.id).fahrstreifen.join(", "))}</span></div>` : ""}`;
   const profil = kurzPunkt ? profilKurzSvg(s) : state.stunden.has(s.id) ? profilSvg(s) : `<p class="note">${tx("Stundenwerte werden geladen …", "Loading hourly values …")}</p>`;
   const woher = e?.uebernommen && e.link ? tx(" · übernommen", " · transferred") : e?.link && kand[0]?.id !== e.link.id ? tx(" · von Hand", " · by hand") : "";
@@ -2577,23 +2606,32 @@ function renderMittelRahmen() {
     b.setAttribute("aria-pressed", String(m.wochentage.includes(w.nr)));
     return b;
   }));
-  // der Zeitraum der Stundenwerte je Quelle (die jüngsten 12 Monate)
+  // der Zeitraum der Stundenwerte je Quelle (die jüngsten 12 Monate) und der gemeinsame
   if (!state.daten) return;
-  const quellen = [...new Set(state.stellen.filter((s) => familieVon(s) === "dauer").map((s) => s.quelle))].map((c) => state.daten.quellen.get(c)).filter(Boolean);
-  const raeume = quellen.filter((q) => q.stundenVon && q.bis).map((q) => [tagNr(q.stundenVon), tagNr(q.bis)]);
+  zeitraumVorbelegen();
+  const { raeume, gemeinsam } = zeitraeumeDerQuellen();
   if (raeume.length) {
-    const min = Math.min(...raeume.map((r) => r[0]));
-    const max = Math.max(...raeume.map((r) => r[1]));
+    const min = Math.min(...raeume.map((r) => r.von));
+    const max = Math.max(...raeume.map((r) => r.bis));
     for (const id of ["von", "bis"]) {
       $(id).min = isoTag(min);
       $(id).max = isoTag(max);
     }
-    $("von").placeholder = isoTag(min);
-    if (!$("jahr").value) $("jahr").value = String(new Date(max * 86400000).getUTCFullYear());
+    if (!$("jahr").value) $("jahr").value = String(new Date((gemeinsam?.bis ?? max) * 86400000).getUTCFullYear());
   }
-  $("zeitraum-text").innerHTML = quellen.length
-    ? tx(`Stundenwerte hat die Zählkarte für die jüngsten 12 Monate: ${quellen.map((q) => `${esc(q.name)} ${esc(q.stundenVon)} bis ${esc(q.bis)}`).join("; ")}. Ohne Angabe gilt der ganze Zeitraum.`, `The Zählkarte has hourly values for the latest 12 months: ${quellen.map((q) => `${esc(q.name)} ${esc(q.stundenVon)} to ${esc(q.bis)}`).join("; ")}. Without dates, the whole period applies.`)
-    : "";
+  const von = $("von").value ? tagNr($("von").value) : null;
+  const bis = $("bis").value ? tagNr($("bis").value) : null;
+  const leer = von == null && bis == null;
+  const teile = [];
+  if (raeume.length && !state.zeitraumVonHand) {
+    teile.push(gemeinsam
+      ? tx(`Vorbelegt ist der Zeitraum, in dem alle Quellen im Netz Stundenwerte haben: ${spanne(gemeinsam.von, gemeinsam.bis)}.`, `Preset is the period in which all sources in the network have hourly values: ${spanne(gemeinsam.von, gemeinsam.bis)}.`)
+      : tx(`Die Quellen im Netz haben keinen gemeinsamen Zeitraum von mindestens ${GEMEINSAM_MIN_TAGE} Tagen.`, `The sources in the network share no period of at least ${GEMEINSAM_MIN_TAGE} days.`));
+  }
+  if (raeume.length && leer) teile.push(tx("Ohne Datum nimmt jede Stelle alle Tage ihrer Quelle.", "Without dates, each site takes all days of its source."));
+  if (raeume.length) teile.push(tx(`Stundenwerte je Quelle (die jüngsten 12 Monate): ${raeume.map((r) => `${esc(r.q.name)} ${spanne(r.von, r.bis)}`).join("; ")}.`, `Hourly values per source (the latest 12 months): ${raeume.map((r) => `${esc(r.q.name)} ${spanne(r.von, r.bis)}`).join("; ")}.`));
+  const anders = state.zeitraumVonHand && gemeinsam && (von !== gemeinsam.von || bis !== gemeinsam.bis);
+  $("zeitraum-text").innerHTML = teile.join(" ") + (anders ? ` <button type="button" class="linkbtn" id="zeitraum-gemeinsam">${tx(`Gemeinsamen Zeitraum nehmen (${spanne(gemeinsam.von, gemeinsam.bis)})`, `Use the common period (${spanne(gemeinsam.von, gemeinsam.bis)})`)}</button>` : "");
   const fehlt = genutzteStellen().filter((s) => !state.stunden.has(s.id)).length;
   $("laden-row").hidden = fehlt === 0;
   if (fehlt) {
@@ -2601,6 +2639,37 @@ function renderMittelRahmen() {
     $("stunden-laden").textContent = tx(`Stundenwerte laden (${nr(fehlt)} Stellen, ${nr(chunks)} Datei${chunks === 1 ? "" : "en"})`, `Load hourly values (${anzahl(fehlt, "site", "sites")}, ${anzahl(chunks, "file", "files")})`);
   }
 }
+
+/**
+ * Die Quellen der Stellen, die in die Ausgabe gehen (vor der Zuordnung: aller Dauerzählstellen der
+ * Auswahl), je mit dem Zeitraum ihrer Stundenwerte, und deren gemeinsamer Zeitraum.
+ */
+function zeitraeumeDerQuellen() {
+  const genutzt = genutzteStellen();
+  const stellen = genutzt.length ? genutzt : state.stellen.filter((s) => familieVon(s) === "dauer");
+  const codes = new Set(stellen.map((s) => s.quelle));
+  // in der Reihenfolge der Daten der Zählkarte
+  const raeume = [...(state.daten?.quellen.keys() ?? [])]
+    .filter((c) => codes.has(c))
+    .map((c) => state.daten.quellen.get(c))
+    .filter((q) => q?.stundenVon && q.bis)
+    .map((q) => ({ q, von: tagNr(q.stundenVon), bis: tagNr(q.bis) }));
+  return { raeume, gemeinsam: gemeinsamerZeitraum(raeume.map((r) => [r.von, r.bis])) };
+}
+/** Solange niemand „von“ und „bis“ gesetzt hat, gilt der gemeinsame Zeitraum der Quellen, sonst keiner. */
+function zeitraumVorbelegen() {
+  if (!state.daten || state.zeitraumVonHand) return;
+  const { gemeinsam } = zeitraeumeDerQuellen();
+  $("von").value = gemeinsam ? isoTag(gemeinsam.von) : "";
+  $("bis").value = gemeinsam ? isoTag(gemeinsam.bis) : "";
+}
+$("zeitraum-text").addEventListener("click", (e) => {
+  if (!e.target.closest("#zeitraum-gemeinsam")) return;
+  state.zeitraumVonHand = false;
+  renderMittelRahmen();
+  mittleAlle();
+  renderAlles();
+});
 
 function leseMittelForm() {
   const m = state.mittel;
@@ -2630,6 +2699,10 @@ $("statistik").addEventListener("click", (e) => {
 });
 for (const el of [$("von"), $("bis"), $("min-tage"), $("vollstaendig"), ...document.querySelectorAll(".tagesart")]) {
   el.addEventListener("change", () => {
+    if (el.id === "von" || el.id === "bis") {
+      state.zeitraumVonHand = true;
+      renderMittelRahmen();
+    }
     leseMittelForm();
     mittleAlle();
     renderAlles();
@@ -2639,6 +2712,7 @@ for (const el of [$("von"), $("bis"), $("min-tage"), $("vollstaendig"), ...docum
 /** Für jede Stelle mit Stundenwerten und jede gewählte Gruppe das Mittel nach der Auswahl. */
 function mittleAlle() {
   if (!state.daten) return;
+  zeitraumVorbelegen();
   leseMittelForm();
   state.ergebnisMittel = new Map();
   let mitWerten = 0;
@@ -3643,6 +3717,8 @@ function wendeEinstellungenAn(e, { crs = true, osm = true } = {}) {
     const tag = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
     if ("von" in m) $("von").value = tag(m.von);
     if ("bis" in m) $("bis").value = tag(m.bis);
+    // der Zeitraum der Konfiguration gilt, auch keiner (dann alle Tage je Quelle, wie früher)
+    if ("von" in m || "bis" in m) state.zeitraumVonHand = true;
     if (Array.isArray(m.tagesarten)) for (const c of document.querySelectorAll(".tagesart")) c.checked = m.tagesarten.includes(c.value);
     if (m.statistik === "mittel" || m.statistik === "median") {
       t.statistik = m.statistik;
