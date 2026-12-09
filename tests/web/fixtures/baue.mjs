@@ -105,7 +105,7 @@ for (const [id, , , , , , g] of DAUER) {
 stunden["test_viz:D3"].kfz[8][3] = null; // Dienstag, 10. Juni: eine Stunde fehlt, der Tag ist nicht ganz
 const lizenz = (code, titel, l, url) => ({ code, titel, herausgeber: "Teststadt", lizenz: l, lizenz_url: url });
 json("zaehlkarte/dauer/index.json", {
-  version: 5,
+  version: 6,
   erzeugt: "2026-11-20",
   gruppen: ["kfz", "lkw", "sv", "rad", "fuss"],
   gruppen_namen: { kfz: "Kfz", lkw: "Lkw (Detektor)", sv: "Schwerverkehr (Detektor)", rad: "Rad", fuss: "Fuß" },
@@ -113,13 +113,14 @@ json("zaehlkarte/dauer/index.json", {
   von: VON,
   kalender: { BE: KALENDER },
   quellen: [
-    { code: "test_viz", name: "Teststadt (Detektoren)", land: "BE", quellenvermerk: "Teststadt / Detektoren", lizenzen: [lizenz("test_viz", "Detektoren", "dl-de/by-2-0", "https://www.govdata.de/dl-de/by-2-0")], stunden_von: VON, bis: "2025-06-22", gruppen: ["kfz", "lkw"] },
+    // ohne Land wie eine Quelle des Bundes (die BASt): Das Land steht je Stelle (Vertrag 6)
+    { code: "test_viz", name: "Teststadt (Detektoren)", land: null, quellenvermerk: "Teststadt / Detektoren", lizenzen: [lizenz("test_viz", "Detektoren", "dl-de/by-2-0", "https://www.govdata.de/dl-de/by-2-0")], stunden_von: VON, bis: "2025-06-22", gruppen: ["kfz", "lkw"] },
     { code: "test_rad", name: "Teststadt (Rad)", land: "BE", lizenzen: [lizenz("test_rad", "Rad-Zählstellen", "dl-de/zero-2-0", "https://www.govdata.de/dl-de/zero-2-0")], stunden_von: VON, bis: "2025-06-22", gruppen: ["rad"] },
     { code: "test_ohne", name: "Teststadt (ohne Lizenz)", land: "BE", lizenzen: [{ code: "test_ohne", titel: "ohne", lizenz: null }], gruppen: ["kfz"] },
   ],
   stellen: {
-    felder: ["id", "quelle", "name", "abschnitt", "richtung", "lon", "lat", "von", "bis", "g", "ags", "chunk"],
-    werte: DAUER.map(([id, quelle, name, richtung, dx, dy, g]) => [id, quelle, name, null, richtung, ...wgs(X0 + dx, Y0 + dy), "2020-01-01", "2025-06-22", g, "11000000", 0]),
+    felder: ["id", "quelle", "name", "abschnitt", "richtung", "lon", "lat", "von", "bis", "g", "land", "ags", "chunk"],
+    werte: DAUER.map(([id, quelle, name, richtung, dx, dy, g]) => [id, quelle, name, null, richtung, ...wgs(X0 + dx, Y0 + dy), "2020-01-01", "2025-06-22", g, "BE", "11000000", 0]),
   },
 });
 json("zaehlkarte/dauer/0.json", {
