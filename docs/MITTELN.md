@@ -7,8 +7,11 @@
 Gemittelt wird je Stelle und Gruppe je Stunde, über die gewählten Tage:
 
 - **Wochentage**, beliebig kombiniert
-- **Zeitraum** („von“, „bis“). Ohne Angabe nimmt die Seite für jede Stelle alle Tage, die sie hat;
-  ein gemeinsamer Zeitraum lässt sich einstellen.
+- **Zeitraum** („von“, „bis“). Vorbelegt ist der Zeitraum, in dem alle Quellen im Netz
+  Stundenwerte haben, wenn er mindestens 90 Tage lang ist (mit den Berliner Detektoren und der BASt
+  etwa Januar bis Juni 2025). Sonst bleibt er leer, und jede Stelle nimmt alle Tage, die sie hat.
+  Von Hand geändert bleibt er so; ein Knopf unter dem Feld holt den gemeinsamen zurück. Eine
+  Konfiguration bringt ihren Zeitraum mit, auch keinen.
 - **Art des Tages**, für Montag bis Freitag: Schultage, Ferientage, Feiertage oder Tage ohne
   Kalender, nach dem Ferienkalender der Zählkarte (Schulferien und Feiertage aller 16 Länder)
 - **Statistik:** Mittel oder Median je Stunde
@@ -30,6 +33,11 @@ Die Stundenwerte reichen in den Daten der Zählkarte je Quelle über ihre jüngs
 Quelle über einen anderen Zeitraum: bei den Berliner Detektoren etwa Juli 2024 bis Juni 2025, bei
 den Berliner Rad-Zählstellen das Jahr 2025 (die Quelle ergänzt einmal im Jahr), bei der BASt 2025.
 Eine Stelle, deren Reihe davor endet, hat dort nur Tagessummen und bekommt keine Stundenwerte.
+
+Unter dem Zeitraum steht, welche Quelle Stundenwerte für welche Zeit hat. Der Steckbrief einer
+Stelle nennt den Zeitraum ihrer Stundenwerte („Stundenwerte 01.01.2025–31.12.2025“), und unter dem
+Tagesgang steht je Gruppe, wie viele Tage er mittelt und von wann bis wann sie reichen
+(„Kfz → car: 63 Tage, 02.01.2025–26.06.2025“).
 
 Die Stundenwerte lädt die Seite zunächst nur für die gewählte Stelle; „Stundenwerte laden“ holt sie
 für alle Stellen der Auswahl (die Schaltfläche nennt, wie viele Stellen und Dateien es sind).

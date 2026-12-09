@@ -60,7 +60,8 @@ die Ausgaben gegen erwartete Dateien in `tests/web/erwartet/` (nach einer gewoll
 schreiben mit `ERWARTET_NEU=1 npm run test:web`), ein Mittel von Hand nachgerechnet, Konfiguration
 hin und zurück, das Gebiet, Kurzzeitzählungen, die Übernahme aus einem OSM-Auszug, ein Netz ohne
 CRS nach dem Beispiel samt Vorschlag, eine Hintergrundkarte, die nicht lädt, zwei Richtungen am
-selben Ort (`tests/web/orte.spec.js`) und die Sprachen: Die übrigen Tests laufen auf Deutsch,
+selben Ort (`tests/web/orte.spec.js`), der vorbelegte Zeitraum (`tests/web/zeitraum.spec.js`) und
+die Sprachen: Die übrigen Tests laufen auf Deutsch,
 `tests/web/sprache.spec.js` prüft Englisch als Vorgabe, den Wechsel ohne Neuladen, dass in der
 englischen Oberfläche kein deutsches Wort stehen bleibt und dass die Ausgaben in beiden Sprachen
 gleich sind.
