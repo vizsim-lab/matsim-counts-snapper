@@ -198,7 +198,39 @@ const halo = () => (basemap === "dark" ? "#0c0c0c" : basemap === "positron" ? "#
 const maskeFarbe = () => (basemap === "dark" || darkScheme.matches ? "#000000" : "#1b2430");
 const maskeDeckung = () => (basemap === "dark" || darkScheme.matches ? 0.38 : 0.16);
 
-const EIGENE = ["gebiet-maske", "gebiet-rand", "gebiet-entwurf", "gebiet-ecken", "kandidaten-linie", "zuordnung-linie", "zuordnung-pfeil", "auswahl-linie", "schnapp-linie", "kandidaten-rang", "arme-linie", "stellen-kreis", "stellen-pfeil", "auswahl-kreis", "auswahl-pfeil"];
+// Stellen mit Himmelsrichtung, die sich ihren Ort mit einer anderen teilen (die beiden Fahrtrichtungen
+// einer BASt-Zählstelle), zeichnet die Karte rechts ihrer Fahrtrichtung versetzt – wie den Verkehr und
+// die Links. Einen Versatz in Pixeln (circle-translate, icon-translate) setzt MapLibre nicht je Feature,
+// darum hat jede Stufe (alle 45°) eigene Ebenen.
+const ORT_STUFEN = 8;
+const ortEbenen = (id) => [id, ...Array.from({ length: ORT_STUFEN }, (_, k) => `${id}-v${k}`)];
+/** Der Versatz der Stufe k in Pixeln (x nach rechts, y nach unten): rechts der Fahrtrichtung k·45°, ab Zoom 13. */
+function ortVersatz(k) {
+  const w = (k * 2 * Math.PI) / ORT_STUFEN;
+  const p = (r) => ["literal", [Math.round(r * Math.cos(w) * 100) / 100 || 0, Math.round(r * Math.sin(w) * 100) / 100 || 0]];
+  return ["interpolate", ["linear"], ["zoom"], 13, p(0), 15, p(9), 18, p(14)];
+}
+const ortVon = (s) => `${s.lon.toFixed(6)},${s.lat.toFixed(6)}`;
+let orteFuer = null;
+let orte = new Map();
+/** Die anderen Dauerzählstellen am selben Ort (auf gut 0,1 m), etwa die Gegenrichtung einer BASt-Zählstelle. */
+function amSelbenOrt(s) {
+  if (!s || familieVon(s) === "kurz") return [];
+  if (orteFuer !== state.stellen) {
+    orteFuer = state.stellen;
+    orte = new Map();
+    for (const t of state.stellen) {
+      if (familieVon(t) === "kurz") continue;
+      const k = ortVon(t);
+      if (!orte.has(k)) orte.set(k, []);
+      orte.get(k).push(t);
+    }
+  }
+  return (orte.get(ortVon(s)) ?? []).filter((t) => t !== s);
+}
+/** Die Stufe des Versatzes einer Stelle: nur mit Himmelsrichtung und wenn sie ihren Ort teilt, sonst -1. */
+const ortStufe = (s) => (s.r.grad != null && amSelbenOrt(s).length ? Math.round(s.r.grad / (360 / ORT_STUFEN)) % ORT_STUFEN : -1);
+const EIGENE = ["gebiet-maske", "gebiet-rand", "gebiet-entwurf", "gebiet-ecken", "kandidaten-linie", "zuordnung-linie", "zuordnung-pfeil", "auswahl-linie", "schnapp-linie", "auswahl-schnapp", "kandidaten-rang", "arme-linie", ...["stellen-kreis", "stellen-pfeil", "auswahl-kreis", "auswahl-pfeil"].flatMap(ortEbenen)];
 // Kurzzeit-Punkte als Ring (innen der Hintergrund), Dauerzählstellen gefüllt; die gewählte Stelle immer gefüllt
 const istKurz = ["==", ["get", "kurz"], 1];
 const istSel = ["==", ["get", "sel"], 1];
@@ -245,6 +277,7 @@ function zeichneEbenen() {
   quelle("kandidaten");
   quelle("zuordnung");
   quelle("schnapp");
+  quelle("auswahl-schnapp");
   quelle("arme");
   quelle("stellen");
   quelle("auswahl");
@@ -266,16 +299,30 @@ function zeichneEbenen() {
   add({ id: "zuordnung-linie", type: "line", source: "zuordnung", ...linie });
   add({ id: "zuordnung-pfeil", type: "symbol", source: "zuordnung", minzoom: 13, layout: { "symbol-placement": "line", "symbol-spacing": 36, "icon-image": "pfeil", "icon-size": ["interpolate", ["linear"], ["zoom"], 13, 0.35, 17, 0.6], "icon-allow-overlap": true, "icon-ignore-placement": true }, paint: { "icon-color": halo() } });
   add({ id: "auswahl-linie", type: "line", source: "auswahl", filter: ["==", ["geometry-type"], "LineString"], ...linie });
-  add({ id: "schnapp-linie", type: "line", source: "schnapp", paint: { "line-color": lageFarbe(), "line-width": 1.5, "line-dasharray": [1, 1.5] } });
+  // von der Stelle zu ihrem Link; bei Stellen am selben Ort nur für die gewählte (eigene Quelle), sonst
+  // hinge an ihrem Punkt auch die Linie der Gegenrichtung zum anderen Link
+  const schnapp = { type: "line", paint: { "line-color": lageFarbe(), "line-width": 1.5, "line-dasharray": [1, 1.5] } };
+  add({ id: "schnapp-linie", source: "schnapp", filter: ["!=", ["get", "ort"], 1], ...schnapp });
+  add({ id: "auswahl-schnapp", source: "auswahl-schnapp", ...schnapp, paint: { ...schnapp.paint, "line-width": 2 } });
   // Zahlen brauchen Glyphen; die Karte „Ohne“ hat keine, dann stehen die Ränge nur in der Tabelle
   if (map.getStyle().glyphs) add({ id: "kandidaten-rang", type: "symbol", source: "kandidaten", minzoom: 13, layout: { "symbol-placement": "line-center", "text-field": ["to-string", ["get", "rang"]], "text-size": 13, "text-font": ["Noto Sans Bold"], "text-allow-overlap": true }, paint: { "text-color": css("--fg"), "text-halo-color": halo(), "text-halo-width": 2.5 } });
   // vom Knoten zu den Punkten seiner Arme
   add({ id: "arme-linie", type: "line", source: "arme", minzoom: 14, paint: { "line-color": css("--muted"), "line-width": 1.2, "line-dasharray": [2, 2], "line-opacity": 0.8 } });
-  add({ id: "stellen-kreis", type: "circle", source: "stellen", ...kreis });
-  add({ id: "stellen-pfeil", type: "symbol", source: "stellen", filter: [">=", ["get", "grad"], 0], ...pfeil });
-  // die gewählte Stelle obenauf, aus einer eigenen kleinen Quelle: Wählen zeichnet nicht alle neu
-  add({ id: "auswahl-kreis", type: "circle", source: "auswahl", filter: istPunkt, ...kreis });
-  add({ id: "auswahl-pfeil", type: "symbol", source: "auswahl", filter: ["all", istPunkt, [">=", ["get", "grad"], 0]], ...pfeil });
+  // jede Ebene der Stellen gibt es ohne Versatz und je Stufe versetzt (siehe ORT_STUFEN)
+  const stufe = ["coalesce", ["get", "v"], -1];
+  const mitOrt = (layer, art) => ortEbenen(layer.id).map((id, i) => {
+    const nur = i === 0 ? ["<", stufe, 0] : ["==", stufe, i - 1];
+    const l = { ...layer, id, filter: layer.filter ? ["all", layer.filter, nur] : nur };
+    if (i > 0) l.paint = { ...layer.paint, [`${art}-translate`]: ortVersatz(i - 1), [`${art}-translate-anchor`]: "map" };
+    return l;
+  });
+  for (const l of [
+    ...mitOrt({ id: "stellen-kreis", type: "circle", source: "stellen", ...kreis }, "circle"),
+    ...mitOrt({ id: "stellen-pfeil", type: "symbol", source: "stellen", filter: [">=", ["get", "grad"], 0], ...pfeil }, "icon"),
+    // die gewählte Stelle obenauf, aus einer eigenen kleinen Quelle: Wählen zeichnet nicht alle neu
+    ...mitOrt({ id: "auswahl-kreis", type: "circle", source: "auswahl", filter: istPunkt, ...kreis }, "circle"),
+    ...mitOrt({ id: "auswahl-pfeil", type: "symbol", source: "auswahl", filter: ["all", istPunkt, [">=", ["get", "grad"], 0]], ...pfeil }, "icon"),
+  ]) add(l);
   // die Ecken des Gebiets obenauf, damit sie sich greifen lassen
   add({ id: "gebiet-ecken", type: "circle", source: "gebiet-ecken", paint: { "circle-radius": ["case", ["==", ["get", "erste"], 1], 7, 5], "circle-color": "#ffffff", "circle-stroke-color": css("--accent"), "circle-stroke-width": 2 } });
   zeichneDaten();
@@ -307,7 +354,11 @@ let gezeichnet = -1;
 /** Die Stellen, ihre Links und die Kandidaten der gewählten Stelle als GeoJSON; die gewählte Stelle eigens. */
 function zeichneDaten() {
   if (!styleReady) return;
-  const punkt = (s, sel) => ({ type: "Feature", properties: { id: s.id, lage: lageVon(s), sel, grad: s.r.grad ?? -1, kurz: familieVon(s) === "kurz" ? 1 : 0 }, geometry: { type: "Point", coordinates: [s.lon, s.lat] } });
+  const punkt = (s, sel) => ({ type: "Feature", properties: { id: s.id, lage: lageVon(s), sel, grad: s.r.grad ?? -1, kurz: familieVon(s) === "kurz" ? 1 : 0, v: ortStufe(s) }, geometry: { type: "Point", coordinates: [s.lon, s.lat] } });
+  const schnappLinie = (s, l) => {
+    const p = naechsterPunktWgs(s.lon, s.lat, l.geometry.coordinates);
+    return p ? { type: "Feature", properties: { lage: l.properties.lage, ort: amSelbenOrt(s).length ? 1 : 0 }, geometry: { type: "LineString", coordinates: [[s.lon, s.lat], p] } } : null;
+  };
   const linkLinie = (s, sel) => {
     const lage = lageVon(s);
     const link = lage === "aus" ? null : linkVon(s);
@@ -325,8 +376,8 @@ function zeichneDaten() {
       const l = linkLinie(s, 0);
       if (!l) continue;
       zuordnung.push(l);
-      const p = naechsterPunktWgs(s.lon, s.lat, l.geometry.coordinates);
-      if (p) schnapp.push({ type: "Feature", properties: { lage: l.properties.lage }, geometry: { type: "LineString", coordinates: [[s.lon, s.lat], p] } });
+      const sl = schnappLinie(s, l);
+      if (sl) schnapp.push(sl);
     }
     setzeDaten("stellen", { type: "FeatureCollection", features: stellen });
     setzeDaten("zuordnung", { type: "FeatureCollection", features: zuordnung });
@@ -334,7 +385,9 @@ function zeichneDaten() {
     setzeDaten("arme", { type: "FeatureCollection", features: arme });
   }
   const s = state.byId.get(state.auswahl);
-  setzeDaten("auswahl", { type: "FeatureCollection", features: s ? [linkLinie(s, 1), punkt(s, 1)].filter(Boolean) : [] });
+  const sl = s ? linkLinie(s, 1) : null;
+  setzeDaten("auswahl", { type: "FeatureCollection", features: s ? [sl, punkt(s, 1)].filter(Boolean) : [] });
+  setzeDaten("auswahl-schnapp", { type: "FeatureCollection", features: [sl && schnappLinie(s, sl)].filter(Boolean) });
   const kand = s ? state.ergebnisse.get(s.id)?.kandidaten ?? [] : [];
   const cur = s ? linkVon(s)?.id : null;
   setzeDaten("kandidaten", {
@@ -372,13 +425,14 @@ function farbenNeu() {
   set("zuordnung-linie", "line-color", lageFarbe());
   set("zuordnung-pfeil", "icon-color", halo());
   set("schnapp-linie", "line-color", lageFarbe());
+  set("auswahl-schnapp", "line-color", lageFarbe());
   set("kandidaten-rang", "text-color", css("--fg"));
   set("kandidaten-rang", "text-halo-color", halo());
-  for (const id of ["stellen-kreis", "auswahl-kreis"]) {
+  for (const id of ["stellen-kreis", "auswahl-kreis"].flatMap(ortEbenen)) {
     set(id, "circle-color", kreisFarbe());
     set(id, "circle-stroke-color", kreisRand());
   }
-  for (const id of ["stellen-pfeil", "auswahl-pfeil"]) set(id, "icon-color", pfeilFarbe());
+  for (const id of ["stellen-pfeil", "auswahl-pfeil"].flatMap(ortEbenen)) set(id, "icon-color", pfeilFarbe());
   set("auswahl-linie", "line-color", lageFarbe());
   set("arme-linie", "line-color", css("--muted"));
   set("gebiet-maske", "fill-color", maskeFarbe());
@@ -488,7 +542,7 @@ map.on("mousemove", (e) => {
   }
   if (!state.pick) {
     const ecke = gebietEditierbar() && map.getLayer("gebiet-ecken") && map.queryRenderedFeatures(e.point, { layers: ["gebiet-ecken"] }).length;
-    const stelle = !ecke && map.getLayer("stellen-kreis") && map.queryRenderedFeatures(e.point, { layers: ["stellen-kreis"] }).length;
+    const stelle = !ecke && map.getLayer("stellen-kreis") && map.queryRenderedFeatures(e.point, { layers: ortEbenen("stellen-kreis") }).length;
     map.getCanvas().style.cursor = ecke ? "move" : stelle ? "pointer" : "";
     return;
   }
@@ -504,8 +558,14 @@ function linksUnter(point) {
 map.on("click", async (e) => {
   if (state.zeichnen) return zeichnePunkt(e);
   if (Date.now() - gezogen < 400) return; // das Ende eines Zugs an einer Ecke
-  const st = map.getLayer("stellen-kreis") ? map.queryRenderedFeatures([[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], { layers: ["stellen-kreis"] }) : [];
-  if (st.length && !state.pick) return waehle(st[st.length - 1].properties.id, { fliegen: false });
+  const st = map.getLayer("stellen-kreis") ? map.queryRenderedFeatures([[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]], { layers: ortEbenen("stellen-kreis") }) : [];
+  if (st.length && !state.pick) {
+    // liegen hier mehrere Stellen übereinander (die Richtungen eines Orts, weit herausgezoomt), nimmt
+    // jeder weitere Klick die nächste
+    const ids = [...new Set(st.map((f) => f.properties.id))];
+    const at = ids.indexOf(state.auswahl);
+    return waehle(at >= 0 && ids.length > 1 ? ids[(at + 1) % ids.length] : st[st.length - 1].properties.id, { fliegen: false });
+  }
   const ids = linksUnter(e.point).slice(0, 6);
   if (!ids.length) return;
   const s = state.byId.get(state.auswahl);
@@ -2381,6 +2441,8 @@ function renderKarte() {
   const kand = state.ergebnisse.get(s.id)?.kandidaten ?? [];
   const lizenz = q ? q.lizenzen.map(lizenzLink).join(", ") : "";
   const partner = partnerVon(s);
+  // die anderen Richtungen am selben Punkt: in der Karte liegen sie dicht beieinander
+  const nachbarn = amSelbenOrt(s);
   const gruende = lage === "pruefen" || lage === "ohne" ? gruendeVon(s) : [];
   const zeile = (k, v) => (v == null || v === "" ? "" : `<dt>${esc(k)}</dt><dd>${v}</dd>`);
   const linkHtml = link
@@ -2393,6 +2455,7 @@ function renderKarte() {
     : `
     <div><h3>${esc(s.name || s.id)}</h3>${s.abschnitt ? `<p class="sub">${esc(abschnittText(s))}</p>` : ""}</div>
     <div class="meta">${kompassSvg(s.r.grad)}<span>${esc(richtungsText(s))}</span></div>
+    ${nachbarn.length ? `<div class="meta ort"><span>${tx("Am selben Ort:", "At the same place:")}</span>${nachbarn.map((t) => `<button type="button" class="ortwahl" data-act="waehle" data-ziel="${esc(t.id)}" title="${esc(tx(`${t.id} wählen`, `Select ${t.id}`))}"><span class="dot" style="--c: var(${LAGE_FARBE[lageVon(t)]})"></span>${kompassSvg(t.r.grad)}${esc(richtungsText(t) || t.id)}</button>`).join("")}</div>` : ""}
     <div class="meta"><span>${esc(s.id)}</span>·<span>${esc(q.name)}</span>·<span>${lizenz}</span>·<span>${s.gruppen.map((g) => esc(gruppenName(g))).join(", ")}</span></div>
     ${state.stunden.get(s.id)?.fahrstreifen?.length ? `<div class="meta"><span>${tx("Fahrstreifen", "Lanes")}: ${esc(state.stunden.get(s.id).fahrstreifen.join(", "))}</span></div>` : ""}`;
   const profil = kurzPunkt ? profilKurzSvg(s) : state.stunden.has(s.id) ? profilSvg(s) : `<p class="note">${tx("Stundenwerte werden geladen …", "Loading hourly values …")}</p>`;
@@ -2433,6 +2496,7 @@ $("karte").addEventListener("click", (e) => {
   else if (act === "ein") auslassen(id, false);
   else if (act === "reset") zuruecksetzen(id);
   else if (act === "tausch") tausche(id);
+  else if (act === "waehle") waehle(b.dataset.ziel, { fliegen: false });
   else if (act === "nimm") {
     const k = state.ergebnisse.get(id)?.kandidaten.find((x) => x.i === Number(b.dataset.i));
     if (k) nimmLink(id, { i: k.i, link: k });

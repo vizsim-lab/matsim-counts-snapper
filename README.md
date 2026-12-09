@@ -80,6 +80,14 @@ Tasten: `n` nächste Stelle zum Prüfen, `p` passt, `w` Link auf der Karte wähl
 Rückrichtung), fragt die Seite, welcher gemeint ist. Ab Zoom 14 liegen die beiden Richtungen
 nebeneinander, jede auf ihrer rechten Seite.
 
+Teilen sich Stellen mit Himmelsrichtung einen Ort, etwa die beiden Fahrtrichtungen einer
+BASt-Zählstelle, rückt die Karte jede ab Zoom 13 nach rechts ihrer Fahrtrichtung, wie den Verkehr
+und die Links: In Richtung Osten liegt die Markierung unter dem Punkt, in Richtung Westen darüber.
+Die gepunktete Linie zum Link zeigt sie nur für die gewählte Stelle, sonst hinge am selben Punkt
+auch die Linie der Gegenrichtung. Liegen Stellen weit herausgezoomt übereinander, wählt jeder
+weitere Klick die nächste. Bei der gewählten Stelle stehen die anderen Richtungen am selben Ort
+mit einem Knopf zum Wechseln, und in der Liste ist die gewählte Zeile mit einem Balken markiert.
+
 Entscheidungen merkt sich der Browser je Netz. Weitergeben, versionieren und auf ein anderes Netz
 übertragen lassen sie sich als CSV.
 
@@ -170,9 +178,10 @@ Die Richtung kommt nur aus dem Feld `richtung`, für alle Quellen gleich; aus Na
 liest die Seite keine. Die Berliner Rad-Zählstellen (Richtungszählstellen, je Fahrtrichtung eine)
 tragen sie dort seit [zaehlkarte#44](https://github.com/vizsim-lab/zaehlkarte/pull/44): Mit den
 Daten vom 23.11.2026 sind 23 der 33 Stellen gerichtet, die übrigen 10 nennen keine Richtung und
-werden nur angezeigt. Die Zählkarte nennt die Richtungen der BASt bisher nur „Fahrtrichtung 1“ und
-„Fahrtrichtung 2“, ohne Himmelsrichtung oder Ziel. Beide Stellen einer Zählstelle landen darum auf
-den Links der beiden Richtungen, aber welche welche ist, bleibt offen: Sie stehen unter „zu prüfen“.
+werden nur angezeigt. Die Richtungen der BASt nennt die Zählkarte seit dem 09.12.2026 mit Ziel und
+Himmelsrichtung aus der Jahresauswertung der BASt, etwa „Richtung Berlin (Osten)“
+([zaehlkarte#59](https://github.com/vizsim-lab/zaehlkarte/pull/59)); vorher hießen sie nur
+„Fahrtrichtung 1“ und „Fahrtrichtung 2“, und welche Richtung auf welchen Link kam, war Zufall.
 
 Die Zählkarte rechnet nichts um und füllt nichts auf; das gilt hier auch: Nicht gezählte Stunden
 bleiben leer, Tage mit doppelter Stunde 2–3 Uhr (Zeitumstellung) bleiben draußen, und es gibt
